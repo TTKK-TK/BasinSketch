@@ -114,6 +114,68 @@ async function raster(page, layer) {
   return parseASCII(await downloadText(page, '#export', 'basinsketch-' + layer + '.asc'));
 }
 
+async function storageChecks(page, url) {
+  await page.setViewportSize({width:1360,height:935});
+  await page.goto(new URL('storage/', url.endsWith('/') ? url : url + '/').href);
+  await waitText(page,'status','415');
+  assert.equal(await page.locator('#count').textContent(),'5 处');
+  assert.equal(await page.locator('#total').textContent(),'6,992,531.25 m³');
+  assert.equal(await page.locator('#chosen').textContent(),'编号 5');
+  assert.equal(await page.locator('#volume').textContent(),'6,460,243.75 m³');
+  await saveScreenshot(page,'storage-desktop.png');
+  const filled = await pixels(page,'map');
+  await page.locator('#stage').press('Home');
+  assert.equal(await page.locator('#volume').textContent(),'0 m³');
+  assert.notEqual((await pixels(page,'map')).hash,filled.hash);
+  await page.locator('#bowls').selectOption('2');
+  assert.equal(await page.locator('#volume').textContent(),'509,568.75 m³');
+  const map=page.locator('#map'),box=await map.boundingBox(),scale=Math.min(box.width/110,box.height/78);
+  await map.click({position:{x:(box.width-110*scale)/2+27.5*scale,y:(box.height-78*scale)/2+55.5*scale}});
+  assert.equal(await page.locator('#chosen').textContent(),'编号 5');
+  let csv=await downloadText(page,'#saveList','demo-depressions.csv');
+  assert.equal(csv.trim().split('\r\n').length,6);
+  await page.locator('#upload').setInputFiles({name:'hand.asc',mimeType:'text/plain',buffer:Buffer.from(
+    'ncols 4\nnrows 4\nxllcorner 0\nyllcorner 0\ncellsize 2\n5 5 5 5\n5 0 1 5\n5 1 3 5\n5 5 5 5')});
+  await waitText(page,'status','hand.asc');
+  await page.locator('#metres').fill('2');await page.locator('#metres').press('Tab');
+  assert.equal(await page.locator('#volume').textContent(),'16 m·水平坐标单位²');
+  assert.equal(await page.locator('#area').textContent(),'12 水平坐标单位² · 3 格');
+  const storagePlot=await pixels(page,'curve');
+  await page.locator('[data-plot=area]').click();
+  assert.equal(await page.locator('[data-plot=area]').getAttribute('aria-pressed'),'true');
+  assert.notEqual((await pixels(page,'curve')).hash,storagePlot.hash);
+  await page.locator('[data-plot=storage]').click();
+  csv=await downloadText(page,'#saveCurve','hand-storage-1.csv');
+  assert.match(csv,/1,5,4,16,,1500,60/);
+  await page.locator('#upload').setInputFiles({name:'bad.asc',mimeType:'text/plain',buffer:Buffer.from('bad')});
+  await page.waitForSelector('#status.error');
+  assert.equal(await page.locator('#chosen').textContent(),'编号 1');
+  await page.locator('#upload').setInputFiles({name:'flat.asc',mimeType:'text/plain',buffer:Buffer.from(
+    'ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n0 0\n0 0')});
+  await waitText(page,'status','flat.asc');
+  assert.equal(await page.locator('#count').textContent(),'0 处');
+  assert.ok(await page.locator('#saveCurve').isDisabled());
+  const size=1024, rim=Array(size).fill('5').join(' ');
+  const pits=Array.from({length:size},(_,x)=>x%2===1&&x<size-1?'0':'5').join(' ');
+  const million=['ncols 1024','nrows 1024','xllcorner 0','yllcorner 0','cellsize 1',
+    ...Array.from({length:size},(_,y)=>y%2===1&&y<size-1?pits:rim)].join('\n');
+  await page.locator('#upload').setInputFiles({name:'million.asc',mimeType:'text/plain',buffer:Buffer.from(million)});
+  await waitText(page,'status','million.asc');
+  assert.equal(await page.locator('#count').textContent(),'261,121 处');
+  assert.equal(await page.locator('#bowls option').count(),24);
+  await page.locator('#number').fill('261121');await page.locator('#find button').click();
+  assert.equal(await page.locator('#chosen').textContent(),'编号 261121');
+  assert.equal(await page.locator('#volume').textContent(),'5 m·水平坐标单位²');
+  await page.locator('#demo').click();await waitText(page,'status','415');
+  for(const width of [390,320]){
+    await page.setViewportSize({width,height:800});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'storage fits '+width+' px');
+    await page.locator('#stage').press('ArrowLeft');
+    assert.equal(await page.locator('#metres').inputValue(),width===390?'218.77':'218.76');
+    if(width===390)await saveScreenshot(page,'storage-mobile.png');
+  }
+}
+
 async function loadFile(page, name, contents) {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#open').click()]);
   await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(contents) });
@@ -374,6 +436,7 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'contrast fits 320px'
   );
+  await storageChecks(page,url);
   await context.close();
   await mobileChecks(browser, url);
   const origin = new URL(url).origin;
@@ -385,7 +448,7 @@ try {
   );
   assert.deepEqual(failures, [], 'browser page errors');
   console.log(
-    'Desktop + mobile passed: layers, relief, terrain edits, file import, raster/vector/profile downloads and same-origin GET traffic.'
+    'Desktop + mobile passed: terrain edits, relief, change maps, million-cell depression storage, file exports and same-origin GET traffic.'
   );
 } finally {
   try {

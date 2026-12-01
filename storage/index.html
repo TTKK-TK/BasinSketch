@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f4f3ea" />
+    <title>洼地蓄水量 · BasinSketch</title>
+    <link rel="icon" href="../mark.svg" />
+    <link rel="stylesheet" href="./storage.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="../"><img src="../mark.svg" alt="" />BasinSketch</a>
+        <nav aria-label="主导航"><a href="../">地形编辑器</a><a href="../contrast/">地形对照</a></nav>
+      </div>
+    </header>
+    <main>
+      <div class="opening">
+        <div>
+          <h1>洼地蓄水量</h1>
+          <p>在地形上选一处洼地，调节水面，看水能存多少、何处开始溢流。</p>
+        </div>
+        <div class="open-actions">
+          <button id="demo" type="button">示例河谷</button
+          ><label class="primary load">导入 ASC<input id="upload" type="file" accept=".asc,.txt" /></label>
+        </div>
+      </div>
+      <p id="status" role="status">正在计算示例河谷…</p>
+      <div class="workbench">
+        <section class="atlas" aria-labelledby="mapTitle">
+          <div class="panel-head">
+            <h2 id="mapTitle">洼地分布</h2>
+            <span id="dimensions"></span>
+          </div>
+          <div class="map-frame">
+            <canvas
+              id="map"
+              width="660"
+              height="420"
+              aria-label="栅格地形和洼地位置。也可以用编号选择。"
+            ></canvas
+            ><span class="north" aria-hidden="true">↑ N</span>
+          </div>
+          <div class="legend">
+            <span><i class="water"></i>当前水面</span><span><i class="dry"></i>尚未淹没</span
+            ><span><i class="other"></i>其他洼地</span><span><i class="rim"></i>代表溢流格</span>
+          </div>
+          <div class="measurements">
+            <div><small>识别洼地</small><strong id="count">—</strong></div>
+            <div><small>总填洼容量</small><strong id="total">—</strong></div>
+          </div>
+        </section>
+        <section class="detail" aria-labelledby="hydroTitle">
+          <div class="panel-head">
+            <h2 id="hydroTitle">水位与容量</h2>
+            <span id="chosen"></span>
+          </div>
+          <div class="selector">
+            <label for="bowls">选择洼地</label
+            ><select id="bowls" disabled></select>
+          </div>
+          <form id="find" hidden>
+            <label for="number">按编号定位</label><input id="number" type="number" min="1" step="1" /><button
+              type="submit"
+            >
+              定位
+            </button>
+          </form>
+          <div class="current">
+            <span>当前蓄水量</span><output id="volume">—</output><small id="share">—</small>
+          </div>
+          <div class="level">
+            <label for="stage">水面高程</label>
+            <div><input id="metres" type="number" step="0.01" disabled aria-label="水面高程（米）" /> m</div>
+          </div>
+          <input id="stage" type="range" step="1" disabled aria-label="调节水面高程" />
+          <div class="extents"><span id="floor">盆底 —</span><span id="spill">溢流 —</span></div>
+          <div class="chart-tabs" aria-label="曲线指标">
+            <button type="button" data-plot="storage" aria-pressed="true">蓄水量</button
+            ><button type="button" data-plot="area" aria-pressed="false">淹没面积</button>
+          </div>
+          <div class="plot">
+            <canvas
+              id="curve"
+              width="430"
+              height="162"
+              aria-label="水位与蓄水量曲线。精确数值可导出 CSV。"
+            ></canvas>
+          </div>
+          <dl class="facts">
+            <div>
+              <dt>淹没面积</dt>
+              <dd id="area">—</dd>
+            </div>
+            <div>
+              <dt>最大填深</dt>
+              <dd id="depth">—</dd>
+            </div>
+            <div>
+              <dt>等高边缘格 / 路由出口格</dt>
+              <dd id="exits">—</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+      <section class="footer-tools">
+        <p id="routeNote">代表路径从最低格出发，顺着模型流向走到第一个干边缘格。</p>
+        <div>
+          <button id="saveList" disabled>导出洼地清单 CSV</button
+          ><button id="saveCurve" disabled>导出容量曲线 CSV</button>
+        </div>
+      </section>
+      <p class="method">
+        每个格子按水平底面计算。同一洼地里的低点在较低水位可能分成几片；曲线合计该高程以下的容量。导入文件沿用原水平坐标单位。
+      </p>
+    </main>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

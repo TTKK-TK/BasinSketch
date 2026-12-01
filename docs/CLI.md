@@ -39,3 +39,7 @@ node tools/generate-demo.mjs --stdout | node tools/basin.mjs - --format network-
 The process writes reach and profile exports in chunks and honors output backpressure. JavaScript callers can consume the same chunks with `for await (const chunk of runChunks(argv))` from `tools/basin.mjs`. The existing `await run(argv)` convenience form returns the complete string and therefore allocates output-sized memory.
 
 The text reader bounds raw input at 96 MiB; the ASCII parser also applies its character-count and grid limits. Source coordinates carry no CRS metadata. When importing WKT in a GIS, assign the actual source CRS separately. Prefer PowerShell 7 or another UTF-8 shell for text redirection on Windows.
+
+## Depression storage exports
+
+Use `--format depressions-csv` for the full inventory, `--format storage-csv --depression ID` for all stage–storage knots, or `--format stage-json --depression ID --stage-m ELEVATION` for a single water level. Water elevations are in metres. Geometry retains the native horizontal grid units. [Definitions, examples and expected demo results](STORAGE.md)
