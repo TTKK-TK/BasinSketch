@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { chmod, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -10,7 +10,11 @@ const args=['cc','-target','wasm32-freestanding','-std=c17','-Oz','-ffreestandin
   'core/basin.c','-o','web/basin.wasm'];
 const built=spawnSync(zig,args,{cwd:root,stdio:'inherit',windowsHide:true});
 if(built.error)throw built.error;if(built.status!==0)process.exit(built.status??1);
-const bytes=await readFile(new URL('../web/basin.wasm',import.meta.url));
+// This file is a fetched WebAssembly module, not a host executable. POSIX
+// linkers may create it as 0755, unlike the same build on Windows.
+const output = new URL('../web/basin.wasm',import.meta.url);
+await chmod(output, 0o644);
+const bytes=await readFile(output);
 const mod=await WebAssembly.compile(bytes);
 if(WebAssembly.Module.imports(mod).length)throw Error('The freestanding core unexpectedly imports a runtime.');
 console.log('BasinSketch:',bytes.length,'bytes; zero runtime imports');

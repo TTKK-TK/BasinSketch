@@ -39,7 +39,12 @@ jobs:
         run: |
           node tools/build-wasm.mjs
           node tools/generate-demo.mjs
-          git diff --exit-code -- web/basin.wasm examples/demo.asc
+          for file in web/basin.wasm examples/demo.asc; do
+            if ! git diff --quiet -- "$file"; then
+              echo "::error file=$file::Rebuild changed $file. Committed blob $(git rev-parse "HEAD:$file"), built blob $(git hash-object "$file"). $(git diff --summary -- "$file")"
+              exit 1
+            fi
+          done
         shell: bash
       - name: Test the Node CLI, parsers, editing and drainage layers
         run: node --test
