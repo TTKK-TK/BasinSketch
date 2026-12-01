@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+build/
+.zig-cache/
+zig-out/
+*.obj
+*.exe
