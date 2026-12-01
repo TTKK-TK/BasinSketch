@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#eaece2" />
+    <meta
+      name="description"
+      content="在本机编辑高程栅格，检查洼地填深、下游流路和出口。在二维地形图和可旋转立体地形间切换。"
+    />
+    <title>BasinSketch · 流域地形台</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="nav">
+        <a class="brand" href="#main"><img src="./mark.svg" alt="" />BasinSketch</a>
+        <nav>
+          <button id="help">读图说明</button
+          ><a href="https://github.com/TTKK-TK/BasinSketch">GitHub ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <div class="intro">
+        <div>
+          <h1>流域地形台</h1>
+          <p>点一格，追到出口。抬高山脊或挖低鞍部，再看水流向哪里。</p>
+        </div>
+        <div class="source">
+          <button id="open" class="primary">导入高程 ASC ↑</button
+          ><input type="file" id="file" accept=".asc,.grd,.txt,text/plain" hidden /><button id="demo">
+            恢复示例 ↺
+          </button>
+        </div>
+      </div>
+      <div class="desk">
+        <section class="atlas">
+          <div class="modebar">
+            <div id="modes" class="tabs" aria-label="地图图层">
+              <button data-mode="elevation" aria-pressed="true">地形</button
+              ><button data-mode="filled">填洼后</button><button data-mode="depth">洼深</button
+              ><button data-mode="accumulation">汇流</button><button data-mode="basins">出口分区</button
+              ><button data-mode="relief">立体</button>
+            </div>
+          </div>
+          <div class="map-area">
+            <canvas id="map" aria-label="栅格地形图" tabindex="0"></canvas
+            ><canvas id="relief" aria-label="立体地形示意" hidden></canvas>
+          </div>
+          <div id="mapFoot" class="map-foot">
+            <label><input type="checkbox" id="streams" checked /> 叠加流道</label
+            ><label
+              >上游至少 <input type="number" id="streamMin" min="1" max="1048576" value="40" /> 格</label
+            ><span id="extent">—</span>
+          </div>
+          <div id="reliefFoot" class="map-foot" hidden>
+            <label>视角 <input type="range" id="angle" min="-180" max="180" value="-35" /></label
+            ><label
+              >起伏强度
+              <input type="range" id="exaggeration" min="0" max="2" step=".1" value="1" /></label
+            ><span>立体视图展示表面形状</span>
+          </div>
+        </section>
+        <aside>
+          <section class="inspect">
+            <div class="section-head">
+              <h2>像元检查</h2>
+              <code id="coords" title="列、行从 1 起算">—</code>
+            </div>
+            <dl>
+              <div>
+                <dt>原始高程</dt>
+                <dd id="height">—</dd>
+              </div>
+              <div>
+                <dt>填洼后高程</dt>
+                <dd id="filled">—</dd>
+              </div>
+              <div>
+                <dt>填深</dt>
+                <dd id="depth">—</dd>
+              </div>
+              <div>
+                <dt>汇入格数</dt>
+                <dd id="upstream">—</dd>
+              </div>
+              <div>
+                <dt>出口（列, 行）</dt>
+                <dd id="outlet">—</dd>
+              </div>
+            </dl>
+          </section>
+          <section class="brush">
+            <h2>修改地形</h2>
+            <div class="tabs" id="tools">
+              <button data-tool="inspect" aria-pressed="true">检查</button
+              ><button data-tool="raise">抬高</button><button data-tool="lower">挖低</button>
+            </div>
+            <div class="pair">
+              <label>半径 / 格 <input id="radius" type="number" min="0" max="12" value="2" /></label
+              ><label
+                >中心幅度 / 米
+                <input id="strength" type="number" min=".01" max="300" step=".01" value="12"
+              /></label>
+            </div>
+            <div class="btns">
+              <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <p id="status" role="status">正在计算示例地形…</p>
+      <section class="stats" aria-label="地形分析结果">
+        <div><span>有效格数</span><strong id="valid">—</strong></div>
+        <div><span>被填高的格数</span><strong id="raised">—</strong></div>
+        <div><span>最大填深</span><strong id="deepest">—</strong></div>
+        <div><span>最大出口的汇入格数</span><strong id="largest">—</strong></div>
+      </section>
+      <section class="route">
+        <div class="section-head">
+          <div>
+            <h2>所选流路的高程</h2>
+            <p>从选点沿相邻接收格走到出口。水平距离使用原栅格坐标单位。</p>
+          </div>
+          <button id="pathCsv">下载流路 CSV ↓</button>
+        </div>
+        <canvas id="profile" aria-label="下游路径原高程与填洼后高程剖面"></canvas>
+        <p id="pathInfo">—</p>
+      </section>
+      <section class="export">
+        <h2>提取流道网络</h2>
+        <p id="networkInfo">按“上游至少”所设格数提取河段，记录源头、交汇点和 Strahler 分级。</p>
+        <div>
+          <button id="netCSV">保存河段 CSV ↓</button><button id="netWKT">保存线网 WKT ↓</button
+          ><span>使用原栅格的平面坐标</span>
+        </div>
+      </section>
+      <section class="export">
+        <h2>导出栅格</h2>
+        <div>
+          <label for="layer">图层</label
+          ><select id="layer">
+            <option value="original">编辑后的原始高程 / 米</option>
+            <option value="filled">填洼后高程 / 米</option>
+            <option value="depth">洼地填深 / 米</option>
+            <option value="accumulation">汇入格数</option>
+            <option value="basins">出口编号</option></select
+          ><button id="export">保存 ASC ↓</button><a href="./examples/demo.asc" download>原始示例 ASC</a>
+        </div>
+      </section>
+      <footer>
+        <span>BasinSketch · C17 / WebAssembly</span
+        ><a href="https://github.com/TTKK-TK/BasinSketch/issues">反馈问题 ↗</a>
+      </footer>
+    </main>
+    <dialog id="info">
+      <form method="dialog">
+        <h2>怎样读这块地形</h2>
+        <p>
+          示例是程序生成的河谷。填洼层显示每个像元能排到边界所需的最低溢流高度。“洼深”是这个高度与地面的差。
+        </p>
+        <p>
+          每格将水交给一个相邻格，优先选择下降最陡的方向。在平坦面上使用填洼时确定的路径。边界和紧邻无数据区的格子是出口。
+        </p>
+        <p>
+          界面里的列、行从 1 数起。CSV 和命令行从 0 计数。汇入格数包括该格自己。示例网格间距是 25
+          米；导入的 ASC 沿用文件的水平坐标单位。这个模型分析地形几何关系。
+        </p>
+        <button class="primary">返回地形台</button>
+      </form>
+    </dialog>
+    <script type="module" src="./web/app.mjs"></script>
+  </body>
+</html>
