@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { cellCenter, flowCSV, integerASCII } from '../web/export.mjs';
+import { parseASCII, writeASCII } from '../web/grid.mjs';
+import { createKernel, downstream, NODATA, summarize } from '../web/kernel.mjs';
+import { extractNetwork, longitudinalProfile, networkCSVChunks, networkWKTChunks, profileCSVChunks } from '../web/network.mjs';
+
+const help = `Usage: node tools/basin.mjs <raster.asc|-> [--format FORMAT] [--cell col,row] [--stream-min CELLS]
+
+  summary, json                 Terrain statistics; json accepts an optional --cell.
+  filled, depth                 ASCII rasters in metres.
+  accumulation, basins          ASCII rasters containing counts or outlet cell indices.
+  path, profile                 Downstream CSV; requires --cell. Profile includes cumulative distance.
+  network-wkt, network-csv      Stream reaches in source coordinates.
+  network-json                  Stream-network counts and length.
+
+Coordinates are zero-based; row 0 is north. --stream-min is a positive upstream-cell
+threshold for network formats (default 1). Use "-" to read an ASCII raster from stdin.
+All output goes to stdout. See docs/CLI.md for units and field definitions.
+`;
+const networkFormats = new Set(['network-wkt', 'network-csv', 'network-json']);
+const formats = new Set(['summary', 'json', 'filled', 'depth', 'accumulation', 'basins', 'path', 'profile', ...networkFormats]);
+const maxInputBytes = 96 * 1024 * 1024;
+
+async function readInput(path) {
+  if (path !== '-') {
+    const info = await stat(path);
+    if (!info.isFile()) throw Error('Input must be a regular file or "-" for stdin.');
+    if (info.size > maxInputBytes) throw RangeError('Raster text exceeds 96 MiB.');
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of path === '-' ? process.stdin : createReadStream(path)) {
+    size += chunk.length;
+    if (size > maxInputBytes) throw RangeError('Raster text exceeds 96 MiB.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size).toString('utf8');
+}
+
+function selectedCell(grid, text) {
+  if (text === undefined) return null;
+  const match = /^(\d+),(\d+)$/u.exec(text);
+  if (!match) throw Error('--cell expects col,row.');
+  const col = Number(match[1]), row = Number(match[2]);
+  if (!Number.isSafeInteger(col) || !Number.isSafeInteger(row) || col >= grid.cols || row >= grid.rows) {
+    throw RangeError('Cell outside raster.');
+  }
+  const i = row * grid.cols + col;
+  if (grid.elevation[i] === NODATA) throw Error('Selected cell has no elevation.');
+  return i;
+}
+
+function streamMinimum(value) {
+  if (value === undefined) return 1;
+  const n = Number(value);
+  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(n) || n < 1) throw RangeError('--stream-min expects a positive integer cell count.');
+  return n;
+}
+
+/** Produce stdout chunks without retaining an entire large network/profile export. */
+export async function* runChunks(argv) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    format: { type: 'string', default: 'summary' }, cell: { type: 'string' },
+    'stream-min': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  } });
+  if (values.help) { yield help; return; }
+  if (positionals.length !== 1) throw Error(help.trim());
+  const format = values.format;
+  if (!formats.has(format)) throw Error('Unknown format ' + format + '. Run --help for supported formats.');
+  if (values['stream-min'] !== undefined && !networkFormats.has(format)) {
+    throw Error('--stream-min is only available for the network-wkt, network-csv and network-json formats.');
+  }
+  if ((format === 'path' || format === 'profile') && values.cell === undefined) throw Error(format + ' export requires --cell col,row.');
+  if (networkFormats.has(format) && values.cell !== undefined) throw Error('Network formats cover the entire grid; omit --cell.');
+  const minCells = streamMinimum(values['stream-min']);
+  const grid = parseASCII(await readInput(positionals[0]));
+  const index = selectedCell(grid, values.cell);
+  const analyze = await createKernel(await readFile(new URL('../web/basin.wasm', import.meta.url)));
+  const a = analyze(grid);
+  if (networkFormats.has(format)) {
+    const net = extractNetwork(grid, a, minCells);
+    if (format === 'network-wkt') { yield* networkWKTChunks(grid, net); yield '\n'; }
+    else if (format === 'network-csv') yield* networkCSVChunks(grid, net);
+    else {
+      const { cols, rows, cellSize, activeCells, edgeCount, sourceCount, junctionCount, outletCount,
+        isolatedCount, segmentCount, maxOrder, totalLength, contributingCells } = net;
+      yield JSON.stringify({ cols, rows, cellSize, minCells, activeCells, edgeCount, sourceCount, junctionCount,
+        outletCount, isolatedCount, segmentCount, maxOrder, totalLength, contributingCells }, null, 2) + '\n';
+    }
+    return;
+  }
+  if (format === 'profile') { yield* profileCSVChunks(grid, longitudinalProfile(grid, a, index)); return; }
+  if (format === 'path') { yield flowCSV(grid, a, index); return; }
+  if (format === 'filled') { yield writeASCII({ ...grid, elevation: a.filled }); return; }
+  if (format === 'depth') { yield integerASCII(grid, a.depth, 100); return; }
+  if (format === 'accumulation' || format === 'basins') {
+    yield integerASCII(grid, format === 'basins' ? a.labels : a.accumulation); return;
+  }
+  const stats = summarize(grid, a);
+  if (format === 'json') {
+    const cell = index === null ? null : { ...cellCenter(grid, index), elevationM: grid.elevation[index] / 100,
+      filledM: a.filled[index] / 100, depthM: a.depth[index] / 100, upstreamCells: a.accumulation[index],
+      outlet: a.labels[index], pathLength: downstream(index, a.receiver).length };
+    yield JSON.stringify({ cols: grid.cols, rows: grid.rows, cellSize: grid.cellSize, ...stats, cell }, null, 2) + '\n';
+    return;
+  }
+  yield grid.cols + ' × ' + grid.rows + ' cells, ' + stats.validCells + ' valid\nOutlets: ' + stats.outlets +
+    '\nFilled cells: ' + stats.filledCells + '\nMaximum fill: ' + stats.maxFillMetres + ' m\nLargest terminal basin: ' +
+    stats.largestBasinCells + ' cells\n';
+}
+
+/** Existing string API. Use runChunks() or the CLI to avoid buffering a large result. */
+export async function run(argv) {
+  const parts = [];
+  for await (const part of runChunks(argv)) parts.push(part);
+  return parts.join('');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try { await pipeline(Readable.from(runChunks(process.argv.slice(2))), process.stdout); }
+  catch (error) {
+    if (error.code !== 'EPIPE') { process.stderr.write('basinsketch: ' + error.message + '\n'); process.exitCode = 2; }
+  }
+}
