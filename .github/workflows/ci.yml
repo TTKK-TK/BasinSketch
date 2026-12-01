@@ -48,6 +48,12 @@ jobs:
         shell: bash
       - name: Test the Node CLI, parsers, editing and drainage layers
         run: node --test
+      - name: Verify independent GDAL-written inputs and all five exported GeoTIFF layers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gdal
+          /usr/bin/python3 tools/geotiff-reference.py
 
   browser:
     name: Chromium workbench
@@ -66,4 +72,13 @@ jobs:
       - name: Test rendered map pixels
         run: node --test tests/map.test.mjs
       - name: Exercise the complete browser workbench
+        env:
+          BASINSKETCH_GEOTIFF_DIR: ${{ runner.temp }}/basinsketch-tiff-downloads
         run: node tools/browser-smoke.mjs
+      - name: Read Chromium's downloaded rasters with GDAL
+        run: |
+          if ! /usr/bin/python3 -c 'from osgeo import gdal'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-gdal
+          fi
+          /usr/bin/python3 tools/geotiff-reference.py --browser-dir "$RUNNER_TEMP/basinsketch-tiff-downloads"

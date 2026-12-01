@@ -135,22 +135,33 @@ class GDALReference(unittest.TestCase):
             self.assertGreater(len(cli(p,"json",ok=False)),0)
         p=self.folder/"scaled.tif"
         create(p,2,2,[1,2,3,4])
-        ds=gdal.Open(str(p),gdal.GA_Update);ds.GetRasterBand(1).SetUnitType("feet");ds=None
+        ds = gdal.Open(str(p), gdal.GA_Update)
+        ds.GetRasterBand(1).SetUnitType("feet")
+        ds = None
         self.assertIn(b"metres",cli(p,"json",ok=False))
 
     def test_physical_scale_and_offset_after_raw_nodata_comparison(self):
         p=self.folder/"packed.tif"
         create(p,2,2,[0,1,-9999,160],gdal.GDT_Int16)
-        ds=gdal.Open(str(p),gdal.GA_Update);b=ds.GetRasterBand(1)
-        b.SetScale(.125);b.SetOffset(-12.5);b.SetUnitType("m");b.SetDescription("packed terrain");b=None;ds=None
-        result=self.folder/"physical.tif";result.write_bytes(cli(p,"original-tif"))
-        ds=gdal.Open(str(result));values=unpack(ds)
+        ds = gdal.Open(str(p), gdal.GA_Update)
+        band = ds.GetRasterBand(1)
+        band.SetScale(.125)
+        band.SetOffset(-12.5)
+        band.SetUnitType("m")
+        band.SetDescription("packed terrain")
+        band = ds = None
+        result = self.folder / "physical.tif"
+        result.write_bytes(cli(p, "original-tif"))
+        ds = gdal.Open(str(result))
+        values = unpack(ds)
         self.assertEqual(values,[-12.5,-12.38,ds.GetRasterBand(1).GetNoDataValue(),7.5])
         self.assertIn(ds.GetRasterBand(1).GetScale(),(None,1))
 
     def test_checked_in_synthetic_terrace_uses_the_authored_values(self):
-        expected=self.folder/"terrace.tif";terrace(expected)
-        a=gdal.Open(str(expected));b=gdal.Open(str(ROOT/"examples"/"terrace-utm.tif"))
+        expected = self.folder / "terrace.tif"
+        terrace(expected)
+        a = gdal.Open(str(expected))
+        b = gdal.Open(str(ROOT / "examples" / "terrace-utm.tif"))
         self.assertEqual(a.GetGeoTransform(),b.GetGeoTransform())
         self.assertEqual(unpack(a),unpack(b))
         self.assertEqual(b.GetSpatialRef().GetAuthorityCode(None),"32633")
@@ -171,6 +182,20 @@ class GDALReference(unittest.TestCase):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--example",type=Path,help="write the illustrative terrace to this TIFF path")
+    parser.add_argument("--browser-dir",type=Path,help="independently verify six files downloaded by browser-smoke")
     args=parser.parse_args()
-    if args.example: terrace(args.example)
-    else: unittest.main(argv=[sys.argv[0]],verbosity=2)
+    if args.example:
+        terrace(args.example)
+    elif args.browser_dir:
+        for layer, expected in [("original",126),("filled",152),("depth",26),("accumulation",1),("basins",748),("edited",128)]:
+            ds=gdal.Open(str(args.browser_dir/(layer+".tif")))
+            if ds.GetSpatialRef().GetAuthorityCode(None)!="32633" or ds.GetGeoTransform()!=(500000,10,0,4600240,0,-10):
+                raise AssertionError((layer,"georeference"))
+            values = unpack(ds)
+            band = ds.GetRasterBand(1)
+            if values[425]!=expected or values[0]!=band.GetNoDataValue():
+                raise AssertionError((layer,values[425],values[0]))
+            ds=band=None
+        print("GDAL verified the five browser-exported layers and the edited terrain.")
+    else:
+        unittest.main(argv=[sys.argv[0]], verbosity=2)

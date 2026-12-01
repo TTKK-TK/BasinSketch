@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NODATA, parseASCII } from '../web/grid.mjs';
 import { layoutMap } from '../web/map.mjs';
+import {readGeoTIFF,writeGeoTIFF} from '../web/geotiff.mjs';
+import {createKernel} from '../web/kernel.mjs';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -94,7 +96,7 @@ async function saveScreenshot(page, filename) {
   await page.screenshot({ path: join(captureDir, filename), animations: 'disabled' });
 }
 
-async function downloadText(page, selector, expectedFilename) {
+async function downloadBytes(page, selector, expectedFilename) {
   // Chromium rate-limits bursts of downloads. Clicks here run much faster than human input.
   const interval = 200 - (Date.now() - lastDownload);
   if (interval > 0) await sleep(interval);
@@ -106,7 +108,82 @@ async function downloadText(page, selector, expectedFilename) {
   const parts = [];
   for await (const part of stream) parts.push(part);
   assert.equal(await download.failure(), null);
-  return Buffer.concat(parts).toString('utf8');
+  return Buffer.concat(parts);
+}
+async function downloadText(page, selector, expectedFilename) {
+  return (await downloadBytes(page, selector, expectedFilename)).toString('utf8');
+}
+
+async function geoTiffChecks(page, url) {
+  const source = await readFile(join(project, 'examples', 'terrace-utm.tif')),
+    grid = await readGeoTIFF(source);
+  const solve = await createKernel(await readFile(join(project, 'web', 'basin.wasm'))),
+    analysis = solve(grid);
+  const outDir = process.env.BASINSKETCH_GEOTIFF_DIR;
+  if (outDir) await mkdir(outDir, { recursive: true });
+  const upload = (selector, name, buffer) =>
+    page.locator(selector).setInputFiles({ name, buffer: Buffer.from(buffer), mimeType: 'image/tiff' });
+  const base = new URL(url.endsWith('/') ? url : url + '/');
+  await page.setViewportSize({ width: 1360, height: 950 });
+  await page.goto(base.href);
+  await waitText(page, 'status', '分析完成');
+  await upload('#file', 'terrace-utm.tif', source);
+  await waitText(page, 'status', 'terrace-utm.tif');
+  await checkValues(page, { valid: '764', raised: '29', deepest: '26 m' });
+  await waitText(page, 'extent', 'EPSG:32633');
+  await inspectCell(page, 32, 24, 9, 13);
+  await checkValues(page, { coords: '10, 14', height: '126 m', filled: '152 m', depth: '26 m' });
+  if (captureDir) await saveScreenshot(page, 'geotiff.png');
+  for (const layer of ['original', 'filled', 'depth', 'accumulation', 'basins']) {
+    await page.locator('#layer').selectOption(layer);
+    const bytes = await downloadBytes(page, '#tiffExport', 'basinsketch-' + layer + '.tif');
+    assert.ok(bytes.equals(writeGeoTIFF(grid, analysis, layer)), 'browser and Node export ' + layer);
+    if (outDir) await writeFile(join(outDir, layer + '.tif'), bytes);
+  }
+  await setNumber(page, 'radius', 0);
+  await setNumber(page, 'strength', 2);
+  await page.locator('[data-tool=raise]').click();
+  await inspectCell(page, 32, 24, 9, 13);
+  await waitText(page, 'height', '128 m');
+  await page.locator('#layer').selectOption('original');
+  const edited = await downloadBytes(page, '#tiffExport', 'basinsketch-original.tif');
+  const decoded = await readGeoTIFF(edited);
+  assert.equal(decoded.geoTIFF.epsg, 32633);
+  assert.equal(decoded.elevation[425], 12800);
+  if (outDir) await writeFile(join(outDir, 'edited.tif'), edited);
+  await page.locator('#undo').click();
+  await waitText(page, 'height', '126 m');
+  await upload('#file', 'broken.tif', source.subarray(0, 36));
+  await page.waitForSelector('#status.error');
+  await checkValues(page, { height: '126 m', valid: '764' });
+  await page.setViewportSize({ width: 320, height: 800 });
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+    'GeoTIFF label and download controls fit a narrow phone',
+  );
+
+  await page.goto(new URL('storage/', base).href);
+  await waitText(page, 'status', '415');
+  await upload('#upload', 'terrace-utm.tif', source);
+  await waitText(page, 'status', 'terrace-utm.tif');
+  await checkValues(page, { count: '1 处', total: '31,700 m³' });
+  await page.goto(new URL('contrast/', base).href);
+  await waitText(page, 'message', '双出口示例');
+  await upload('#oldFile', 'before.tif', source);
+  await upload('#newFile', 'after.tif', source);
+  await page.locator('#compare').click();
+  await waitText(page, 'message', '已比较');
+  await checkValues(page, { moved: '0' });
+  const geoTIFF = {
+    ...grid.geoTIFF,
+    epsg: 32733,
+    keys: grid.geoTIFF.keys
+      .filter((k) => ![1026, 3073].includes(k.id))
+      .map((k) => (k.id === 3072 ? { ...k, value: [32733] } : k)),
+  };
+  await upload('#newFile', 'other-crs.tif', writeGeoTIFF({ ...grid, geoTIFF }));
+  await page.locator('#compare').click();
+  await waitText(page, 'message', 'identical CRS');
 }
 
 async function raster(page, layer) {
@@ -437,6 +514,7 @@ try {
     'contrast fits 320px'
   );
   await storageChecks(page,url);
+  await geoTiffChecks(page,url);
   await context.close();
   await mobileChecks(browser, url);
   const origin = new URL(url).origin;
@@ -448,7 +526,7 @@ try {
   );
   assert.deepEqual(failures, [], 'browser page errors');
   console.log(
-    'Desktop + mobile passed: terrain edits, relief, change maps, million-cell depression storage, file exports and same-origin GET traffic.'
+    'Desktop + mobile passed: terrain edits, relief, GeoTIFF import and five exports, CRS-aware contrast, million-cell storage and same-origin GET traffic.'
   );
 } finally {
   try {
