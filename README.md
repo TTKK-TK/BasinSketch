@@ -1,3 +1,34 @@
 # BasinSketch · 流域地形台
 
-编辑一块高程栅格，查看洼地填平后的高度、D8 汇流方向、上游面积和出口。浏览器与命令行运行相同的 C17 核心。
+在地图上挖低一格，看看水会从哪里流出去。BasinSketch 可以编辑高程、追踪流路、提取带坐标的河网；浏览器和命令行共用同一个 C17 / WebAssembly 内核。
+
+**[打开流域地形台](https://ttkk-tk.github.io/BasinSketch/)**　·　[下载示例高程](examples/demo.asc)　·　[计算方法](docs/ALGORITHM.md)　·　[命令行](docs/CLI.md)
+
+## 在地图上试一遍
+
+1. 打开网页，默认选中西南洼地的第 28 列、第 56 行。地面是 **145.27 米**，水要越过 **218.78 米**的溢流高度才能排出。切到「洼深」，两者相差的 **73.51 米**会显示在右侧。
+2. 看下面的纵剖面。这条路径经过 48 格，终点在第 59 列、第 78 行。切回地形图，用「挖低」点一个格子，再按「撤销」，两次结果可以逐格核对。地图获得键盘焦点后也可以用方向键选格。
+3. 将「上游至少」设为 **60 格**。默认地形可提取 **45 条河段、20 个交汇点**，最高为四级。下载河段 CSV 或 WKT，坐标与原始栅格一致。
+
+网页显示的列和行从 1 数起。命令行与 CSV 的行列从 0 数起。示例是程序生成的 110 × 78 格河谷，每格边长 25 米。
+
+## 在自己的电脑上运行
+
+安装 Node.js 20 或更新版本，从仓库根目录运行以下命令。网页、分析内核和示例已随源码提供。
+
+```sh
+node tools/serve.mjs
+node tools/basin.mjs examples/demo.asc --format json --cell 27,55
+node tools/basin.mjs examples/demo.asc --format network-wkt --stream-min 60 > streams.wkt
+node --test
+```
+
+启动后打开 <http://127.0.0.1:4177>。导入本地 ASC 后，浏览器在工作线程里计算。最大支持 1,048,576 格，外边界及与缺失值相邻的有效格视为出口。水平坐标沿用原栅格，垂直高程按米读取。
+
+| 想了解哪一部分 | 实现与核验 |
+| --- | --- |
+| 填到多高才排得出去 | [原生 C 与独立小网格算法逐格核对](tests/core_test.c)，包含洼地、平地、缺失值和 450 张随机小网格。 |
+| 河道怎样分级、量长度 | [河网和剖面说明](docs/NETWORK.md)列出河段边界、分级方法和距离单位。[测试](tests/network.test.mjs)核对河段是否覆盖每条流向边。 |
+| 栅格怎样和地理坐标对应 | [输入格式](docs/GRID.md)说明左下角与格中心两种坐标、厘米取整和缺失值。[地图交互](docs/MAP.md)说明图层与键盘操作。 |
+
+**English.** Edit an elevation raster, follow individual drainage paths, inspect depressions and export georeferenced stream reaches. A deterministic C17 Priority-Flood and D8 kernel runs natively or in WebAssembly. The synthetic valley, reference implementations and reproducible tests are included.
