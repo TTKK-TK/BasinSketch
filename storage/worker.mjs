@@ -1,20 +1,18 @@
-import { parseASCII } from '../web/grid.mjs';
+import {readRasterFile} from '../web/raster.mjs';
 import { createKernel } from '../web/kernel.mjs';
 import { inventoryDepressions } from '../web/storage.mjs';
 
 self.onmessage = async ({ data }) => {
   try {
-    let text;
+    let grid;
     if (data.file) {
-      if (data.file.size > 96 * 1024 * 1024) throw Error('ASC 超过 96 MiB。');
-      text = await data.file.text();
+      grid = await readRasterFile(data.file);
     } else {
       const reply = await fetch(new URL('../examples/demo.asc', import.meta.url));
       if (!reply.ok) throw Error('无法读取示例地形。');
-      text = await reply.text();
+      grid = await readRasterFile(await reply.blob());
     }
-    const grid = parseASCII(text),
-      solve = await createKernel(),
+    const solve = await createKernel(),
       analysis = solve(grid);
     const book = inventoryDepressions(grid, analysis),
       top = [];

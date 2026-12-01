@@ -1,11 +1,10 @@
-import { parseASCII } from '../web/grid.mjs';
+import {readRasterFile} from '../web/raster.mjs';
 import { createKernel } from '../web/kernel.mjs';
 import { compareTerrain, terrainSnapshot, saddleTerrain } from '../web/change.mjs';
 
 const kernel = createKernel();
 async function load(file) {
-  if (file.size > 96 * 1024 * 1024) throw RangeError('每份文件上限为 96 MiB。');
-  return parseASCII(await file.text());
+  return readRasterFile(file);
 }
 self.onmessage = async ({ data }) => {
   try {

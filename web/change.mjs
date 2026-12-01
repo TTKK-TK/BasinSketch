@@ -16,6 +16,7 @@ const spatialFields = ['cols', 'rows', 'cellSize', 'xllCorner', 'yllCorner'];
 /** The editor mutates elevation. The kernel returns fresh, immutable-by-convention result planes. */
 export function terrainSnapshot(grid, analysis) {
   const snapshot = Object.fromEntries(spatialFields.map((key) => [key, grid[key]]));
+  snapshot.geoTIFF=grid.geoTIFF;
   snapshot.elevation = grid.elevation.slice();
   snapshot.receiver = analysis.receiver;
   snapshot.labels = analysis.labels;
@@ -25,6 +26,9 @@ export function terrainSnapshot(grid, analysis) {
 
 /** Only paired valid cells contribute a depth/height change. Gains and losses are counted separately. */
 export function compareTerrain(baseline, grid, analysis) {
+  for(const [key,fallback] of [['epsg',null],['vertical',null],['rasterType',1]]){
+    if((baseline.geoTIFF?.[key]??fallback)!==(grid.geoTIFF?.[key]??fallback))throw RangeError('Rasters must have identical CRS and raster registration ('+key+').');
+  }
   for (const key of spatialFields) {
     if (!Number.isFinite(baseline[key]) || baseline[key] !== grid[key]) {
       throw new RangeError(

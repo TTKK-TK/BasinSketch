@@ -234,7 +234,7 @@ export function makeTerrain({ cols = 110, rows = 78, seed = 2026, preset = 'basi
     }
   }
   return { ...spatial(cols, rows, 25, 0, 0, 'corner', 'corner'), noDataValue: -9999,
-    noDataText: '-9999', elevation: data, seed, preset,
+    noDataText: '-9999', elevation: data, horizontalUnit: 'metre', seed, preset,
     landmarks: { headwater: cell(main(0), 0), outlet: cell(main(1), 1),
       depression: preset === 'basin' ? cell(bowlX, bowlY) : null, saddle: cell(saddleX, saddleY) } };
 }

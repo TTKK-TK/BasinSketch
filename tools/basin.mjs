@@ -42,16 +42,34 @@ async function readInput(path) {
   if (path !== '-') {
     const info = await stat(path);
     if (!info.isFile()) throw Error('Input must be a regular file or "-" for stdin.');
-    if (info.size > maxInputBytes) throw RangeError('Raster text exceeds 96 MiB.');
+    if (info.size > maxInputBytes) throw RangeError('Raster exceeds 96 MiB.');
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of path === '-' ? process.stdin : createReadStream(path)) {
     size += chunk.length;
-    if (size > maxInputBytes) throw RangeError('Raster text exceeds 96 MiB.');
+    if (size > maxInputBytes) throw RangeError('Raster exceeds 96 MiB.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
+}
+
+async function writeNewTiff(path, bytes) {
+  const target = resolve(path);
+  const temp = await mkdtemp(join(dirname(target), '.basinsketch-'));
+  const stage = join(temp, 'grid.tif');
+  try {
+    await writeFile(stage, bytes, { flag: 'wx' });
+    try {
+      await link(stage, target);
+    } catch (error) {
+      if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM'].includes(error.code)) throw error;
+      await copyFile(stage, target, constants.COPYFILE_EXCL);
+    }
+  } finally {
+    try { await unlink(stage); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    await rmdir(temp);
+  }
 }
 
 function selectedCell(grid, text) {
@@ -102,20 +120,10 @@ export async function* runChunks(argv) {
   const index = selectedCell(grid, values.cell);
   const analyze = await createKernel(await readFile(new URL('../web/basin.wasm', import.meta.url)));
   const a = analyze(grid);
-  if(tiffFormats.includes(format)){
-    const bytes=writeGeoTIFF(grid,a,format.slice(0,-4));
-    if(values.output){
-      const target=resolve(values.output),temp=await mkdtemp(join(dirname(target),'.basinsketch-')),stage=join(temp,'grid.tif');
-      try{
-        await writeFile(stage,bytes,{flag:'wx'});
-        try {await link(stage,target);} catch(error) {
-          if(!['ENOTSUP','EOPNOTSUPP','EPERM'].includes(error.code))throw error;
-          await copyFile(stage,target,constants.COPYFILE_EXCL);
-        }
-      }finally{
-        try{await unlink(stage);}catch(e){if(e.code!=='ENOENT')throw e;}await rmdir(temp);
-      }
-    }else yield bytes;
+  if (tiffFormats.includes(format)) {
+    const bytes = writeGeoTIFF(grid, a, format.slice(0, -4));
+    if (values.output) await writeNewTiff(values.output, bytes);
+    else yield bytes;
     return;
   }
   if (storageFormats.has(format)) {

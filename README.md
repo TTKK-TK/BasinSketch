@@ -4,6 +4,8 @@
 
 **[打开流域地形台](https://ttkk-tk.github.io/BasinSketch/)**　·　[下载示例高程](examples/demo.asc)　·　[计算方法](docs/ALGORITHM.md)　·　[命令行](docs/CLI.md)
 
+网页和命令行都可以打开单波段 GeoTIFF，再把原地形、填洼高程、填深、汇入格数或出口编号带回 GIS。在 10 米格距的原创示例中，点第 10 列、第 14 行，原地面为 126 m，填洼面为 152 m。5 种浏览器导出均由 GDAL 重新读取过。[下载示例 GeoTIFF](examples/terrace-utm.tif) · [支持的文件与坐标系](docs/GEOTIFF.md)
+
 ![桌面版地形台，默认河谷的河网、选格和填深](docs/preview.png)
 
 **[试挖一条新水路](https://ttkk-tk.github.io/BasinSketch/contrast/)**。在一个双出口盆地里，把东侧垭口从 16 米降到 8 米，只改一格就让盆底 25 格转向另一个出口。也可以导入两份配准好的地形，下载转移表和变化地图。[指标与复现命令](docs/CONTRAST.md)

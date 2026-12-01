@@ -1,11 +1,11 @@
 import { readFile, stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { parseASCII } from '../web/grid.mjs';
+import {readRasterBytes} from '../web/raster.mjs';
 import { createKernel } from '../web/kernel.mjs';
 import { compareTerrain, terrainSnapshot, transferCSV, classificationASCII } from '../web/change.mjs';
 
-const help = 'Usage: node tools/contrast.mjs BEFORE.asc AFTER.asc [--format json|transfers|classes]\n';
+const help = 'Usage: node tools/contrast.mjs BEFORE.asc|tif AFTER.asc|tif [--format json|transfers|classes]\n';
 
 export async function runContrast(argv) {
   const { values, positionals } = parseArgs({
@@ -19,8 +19,8 @@ export async function runContrast(argv) {
   async function readGrid(path) {
     const info = await stat(path);
     if (!info.isFile() || info.size > 96 * 1024 * 1024)
-      throw RangeError('Expected an ASCII raster file of at most 96 MiB.');
-    return parseASCII(await readFile(path, 'utf8'));
+      throw RangeError('Expected a regular raster file of at most 96 MiB.');
+    return readRasterBytes(await readFile(path));
   }
   const solve = await createKernel(await readFile(new URL('../web/basin.wasm', import.meta.url)));
   const before = await readGrid(positionals[0]),

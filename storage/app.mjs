@@ -279,7 +279,7 @@ function choose(id) {
 
 function mount(payload, isDemo, name) {
   data = payload;
-  metreGrid = isDemo;
+  metreGrid = isDemo || Boolean(payload.grid.geoTIFF?.epsg);
   sourceName = name;
   const { book, grid, top } = data;
   selected = null;

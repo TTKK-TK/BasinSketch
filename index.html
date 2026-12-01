@@ -29,8 +29,8 @@
           <p>点一格，追到出口。抬高山脊或挖低鞍部，再看水流向哪里。</p>
         </div>
         <div class="source">
-          <button id="open" class="primary">导入高程 ASC ↑</button
-          ><input type="file" id="file" accept=".asc,.grd,.txt,text/plain" hidden /><button id="demo">
+          <button id="open" class="primary">导入 ASC / GeoTIFF ↑</button
+          ><input type="file" id="file" accept=".asc,.grd,.txt,.tif,.tiff,text/plain,image/tiff" hidden /><button id="demo">
             恢复示例 ↺
           </button>
         </div>
@@ -147,7 +147,7 @@
             <option value="depth">洼地填深 / 米</option>
             <option value="accumulation">汇入格数</option>
             <option value="basins">出口编号</option></select
-          ><button id="export">保存 ASC ↓</button><a href="./examples/demo.asc" download>原始示例 ASC</a>
+          ><button id="export">保存 ASC ↓</button><button id="tiffExport">保存 GeoTIFF ↓</button><a href="./examples/terrace-utm.tif" download>下载示例 GeoTIFF</a><a href="./examples/demo.asc" download>原始示例 ASC</a>
         </div>
       </section>
       <footer>

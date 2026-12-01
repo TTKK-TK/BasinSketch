@@ -335,7 +335,9 @@ function scaleBar(ctx, map, grid) {
   if (length < 12) return;
   const x = map.x + 8,
     y = map.y + map.h - 8;
-  const label = distance >= 1000 ? distance / 1000 + ' km' : Number(distance.toPrecision(4)) + ' m';
+  const label = grid.horizontalUnit === 'metre'
+    ? (distance >= 1000 ? distance / 1000 + ' km' : Number(distance.toPrecision(4)) + ' m')
+    : Number(distance.toPrecision(4)) + ' 坐标单位';
   const box = Math.max(length, ctx.measureText(label).width);
   ctx.fillStyle = 'rgba(250,248,233,.86)';
   ctx.fillRect(x - 3, y - 15, box + 7, 20);

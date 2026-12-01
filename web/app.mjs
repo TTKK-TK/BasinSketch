@@ -1,4 +1,5 @@
 import { makeTerrain, writeASCII, NODATA } from './grid.mjs';
+import {writeGeoTIFF} from './geotiff.mjs';
 import { TerrainEditor } from './edit.mjs';
 import { cellCenter, integerASCII } from './export.mjs';
 import { mountMap } from './map.mjs';
@@ -251,7 +252,9 @@ function dispatch(job) {
         ])
           el(id).textContent = numbers.format(val);
         el('deepest').textContent = numbers.format(s.maxFillMetres) + ' m';
-        el('extent').textContent = grid.cols + ' × ' + grid.rows + ' · 格距 ' + grid.cellSize;
+        const ref=grid.geoTIFF;
+        el('extent').textContent = grid.cols + ' × ' + grid.rows + ' · 格距 ' + grid.cellSize+
+          (ref?' · '+(ref.epsg?'EPSG:'+ref.epsg:'本地坐标')+' · '+(ref.rasterType===2?'像元中心':'像元区域'):'');
         el('undo').disabled = !state.editor.past.length;
         el('redo').disabled = !state.editor.future.length;
         inspect();
@@ -341,8 +344,9 @@ function demo() {
 el('demo').onclick = demo;
 el('help').onclick = () => el('info').showModal();
 function download(name, text, type = 'text/plain') {
-  const parts = typeof text === 'string' ? [text] : text;
-  const url = URL.createObjectURL(new Blob(parts, { type: type + ';charset=utf-8' }));
+  const binary=text instanceof Uint8Array;
+  const parts = typeof text === 'string' || binary ? [text] : text;
+  const url = URL.createObjectURL(new Blob(parts, { type: binary?type:type + ';charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -392,4 +396,8 @@ el('export').onclick = () =>
             : integerASCII(g, layer === 'basins' ? a.labels : a.accumulation);
     download('basinsketch-' + layer + '.asc', text);
   });
+el('tiffExport').onclick=()=>withAnalysis(()=>{
+  const layer=el('layer').value;
+  download('basinsketch-'+layer+'.tif',writeGeoTIFF(state.grid,state.a,layer),'image/tiff');
+});
 demo();

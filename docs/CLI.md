@@ -1,6 +1,8 @@
 # Command-line terrain analysis
 
-The CLI runs with Node.js 20 or later and the checked-in WebAssembly kernel. Read a local ESRI ASCII raster or pass `-` for standard input. Results go to standard output; errors go to standard error and return status 2.
+The CLI runs with Node.js 20 or later and the checked-in WebAssembly kernel. It recognizes ESRI ASCII and supported single-band GeoTIFF rasters by their bytes, including on stdin with `-`. Results go to standard output. Errors go to standard error and return status 2.
+
+Use `node tools/basin.mjs examples/terrace-utm.tif --format filled-tif --output filled.tif` to write a new file. Other raster choices are `original-tif`, `depth-tif`, `accumulation-tif` and `basins-tif`. Omitting `--output` sends binary TIFF bytes to stdout. With a GeoTIFF input, JSON also reports the EPSG code if known, registration and normalized southwest corner. See the [GeoTIFF interchange notes](GEOTIFF.md).
 
 ```sh
 node tools/basin.mjs examples/demo.asc

@@ -1,5 +1,5 @@
 import { createKernel, summarize } from './kernel.mjs';
-import { parseASCII } from './grid.mjs';
+import { readRasterFile } from './raster.mjs';
 let engine;
 self.onmessage = async ({ data }) => {
   try {
@@ -7,8 +7,7 @@ self.onmessage = async ({ data }) => {
     const analyze = await engine;
     let grid = data.grid;
     if (data.file) {
-      if (data.file.size > 96 * 1024 * 1024) throw RangeError('Raster text exceeds 96 MiB.');
-      grid = parseASCII(await data.file.text());
+      grid = await readRasterFile(data.file);
     }
     const result = analyze(grid),
       summary = summarize(grid, result);

@@ -10,6 +10,8 @@ const mimes = {
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
   '.asc': 'text/plain; charset=utf-8',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
 };

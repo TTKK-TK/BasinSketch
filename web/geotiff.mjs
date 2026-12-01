@@ -345,6 +345,9 @@ function bandTransform(xml) {
       j = attr.lastIndex;
     }
     const role = (fields.get('role') ?? '').toLowerCase();
+    if (!role && ['scale','offset','unittype'].includes((fields.get('name') ?? '').toLowerCase())) {
+      throw Error('Physical GDAL metadata requires an explicit band role.');
+    }
     if (!['scale', 'offset', 'unittype'].includes(role)) continue;
     if ((fields.get('sample') ?? '0') !== '0' || seen.has(role))
       throw Error('Ambiguous GDAL scale, offset or unit.');
@@ -448,6 +451,7 @@ export async function readGeoTIFF(input) {
     elevation,
     noDataValue: -10000001,
     noDataText: '-10000001',
+    horizontalUnit: crs.epsg ? 'metre' : null,
     geoTIFF: { ...crs, ...raw },
   };
 }
