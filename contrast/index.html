@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#eaece2" />
+    <title>两次地形怎样改变水路 · BasinSketch</title>
+    <link rel="icon" href="../mark.svg" />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="./contrast.css" />
+  </head>
+  <body>
+    <header>
+      <div class="nav">
+        <a class="brand" href="../"><img src="../mark.svg" alt="" />BasinSketch</a>
+        <nav>
+          <a href="../">地形编辑器</a><a href="https://github.com/TTKK-TK/BasinSketch">GitHub ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>哪条水路改了道？</h1>
+          <p>西侧垭口高 12 米。拖低东侧垭口，看看盆底会从哪边排水。</p>
+        </div>
+      </div>
+      <section class="gate">
+        <label for="gate">东侧垭口 <output id="value">8 米</output></label
+        ><input id="gate" type="range" min="4" max="20" step="1" value="8" /><button id="example">
+          恢复双出口示例
+        </button>
+      </section>
+      <div class="duo">
+        <section class="atlas">
+          <div class="tabs" id="layers" aria-label="对比图层">
+            <button data-mode="change" aria-pressed="true">变化范围</button
+            ><button data-mode="before" aria-pressed="false">原出口分区</button
+            ><button data-mode="after" aria-pressed="false">新出口分区</button>
+          </div>
+          <div class="field">
+            <canvas
+              id="changeMap"
+              tabindex="0"
+              aria-label="对比图。方向键选择格子，左右键移动列，上下键移动行。"
+            ></canvas>
+          </div>
+          <p id="legend"></p>
+        </section>
+        <aside>
+          <section>
+            <h2>出口变化</h2>
+            <p><strong id="moved">—</strong> 格换了最终出口</p>
+            <p id="stats">正在计算…</p>
+          </section>
+          <section>
+            <h2>所选格</h2>
+            <p id="where"></p>
+            <p id="then"></p>
+            <p id="now"></p>
+          </section>
+        </aside>
+      </div>
+      <p id="message" role="status">正在载入高程…</p>
+      <section class="export">
+        <h2>出口之间的转移</h2>
+        <p>表中只列更换出口的格子，列和行从 1 数起。CSV 保留从 0 起算的坐标。</p>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>旧出口（列，行）</th>
+                <th>新出口（列，行）</th>
+                <th>汇流格数</th>
+              </tr>
+            </thead>
+            <tbody id="transfers"></tbody>
+          </table>
+        </div>
+        <p id="more"></p>
+        <div>
+          <button id="saveCSV">下载全部转移 CSV</button><button id="saveASC">下载变化分类 ASC</button>
+        </div>
+      </section>
+      <section class="export">
+        <h2>比较自己的两份高程</h2>
+        <p>两份 ASC 须使用相同的行列数、左下角、格距和坐标系。计算在本机浏览器中完成。</p>
+        <div>
+          <label>旧地形 <input type="file" accept=".asc,.grd,.txt" id="oldFile" /></label
+          ><label>新地形 <input type="file" accept=".asc,.grd,.txt" id="newFile" /></label
+          ><button id="compare">对比文件</button>
+        </div>
+      </section>
+      <footer>
+        <span>BasinSketch · 双出口实验</span
+        ><a href="../examples/saddle-west.asc" download>下载原始示例 ASC</a>
+      </footer>
+    </main>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

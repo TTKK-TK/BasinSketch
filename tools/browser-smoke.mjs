@@ -33,7 +33,7 @@ let lastDownload = 0;
 async function waitText(page, id, text) {
   await page.waitForFunction(
     ([id, text]) => document.getElementById(id).textContent.includes(text),
-    [id, text],
+    [id, text]
   );
 }
 
@@ -231,7 +231,7 @@ async function editorAndFiles(page) {
   await setNumber(page, 'streamMin', 100);
   assert.equal(
     (await downloadText(page, '#netWKT', 'basinsketch-streams.wkt')).trim(),
-    'MULTILINESTRING EMPTY',
+    'MULTILINESTRING EMPTY'
   );
 
   await setNumber(page, 'radius', 0);
@@ -303,7 +303,7 @@ async function mobileChecks(browser, url) {
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
-        'map fits ' + width,
+        'map fits ' + width
       );
       await mode(page, 'relief');
       assert.ok((await pixels(page, 'relief')).colors > 30);
@@ -315,7 +315,7 @@ async function mobileChecks(browser, url) {
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
-      'long filename fits',
+      'long filename fits'
     );
     await inspectCell(page, 5, 5, 1, 1, true);
     await checkValues(page, { coords: '2, 2', height: '10 m' });
@@ -352,6 +352,28 @@ try {
   await page.goto(url);
   await demoChecks(page);
   await editorAndFiles(page);
+  await page.getByRole('link', { name: '比较两次地形的水路变化 ↗' }).click();
+  await waitText(page, 'message', '双出口示例已计算');
+  await checkValues(page, { moved: '25', where: '列、行 6, 4' });
+  assert.match(await page.locator('#then').innerText(), /出口 1, 4/);
+  assert.match(await page.locator('#now').innerText(), /出口 11, 4/);
+  await page.locator('#gate').fill('16');
+  await page.waitForFunction(() => document.querySelector('#moved').textContent === '0');
+  await page.locator('#example').click();
+  await page.waitForFunction(() => document.querySelector('#moved').textContent === '25');
+  await page.locator('[data-mode="after"]').click();
+  await page.locator('#changeMap').press('ArrowRight');
+  await checkValues(page, { where: '列、行 7, 4' });
+  await page.locator('#oldFile').setInputFiles(join(project, 'examples/saddle-east.asc'));
+  await page.locator('#newFile').setInputFiles(join(project, 'examples/saddle-west.asc'));
+  await page.locator('#compare').click();
+  await waitText(page, 'message', '已比较');
+  assert.match(await page.locator('#transfers').innerText(), /11, 4\s+1, 4\s+25/);
+  await page.setViewportSize({ width: 320, height: 800 });
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    'contrast fits 320px'
+  );
   await context.close();
   await mobileChecks(browser, url);
   const origin = new URL(url).origin;
@@ -359,11 +381,11 @@ try {
   assert.deepEqual(
     browserTraffic.filter((r) => r.method !== 'GET' || new URL(r.url).origin !== origin),
     [],
-    'all observed HTTP traffic was same-origin GET',
+    'all observed HTTP traffic was same-origin GET'
   );
   assert.deepEqual(failures, [], 'browser page errors');
   console.log(
-    'Desktop + mobile passed: layers, relief, terrain edits, file import, raster/vector/profile downloads and same-origin GET traffic.',
+    'Desktop + mobile passed: layers, relief, terrain edits, file import, raster/vector/profile downloads and same-origin GET traffic.'
   );
 } finally {
   try {

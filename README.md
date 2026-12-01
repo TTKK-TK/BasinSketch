@@ -4,6 +4,10 @@
 
 **[打开流域地形台](https://ttkk-tk.github.io/BasinSketch/)**　·　[下载示例高程](examples/demo.asc)　·　[计算方法](docs/ALGORITHM.md)　·　[命令行](docs/CLI.md)
 
+![桌面版地形台，默认河谷的河网、选格和填深](docs/preview.png)
+
+**[试挖一条新水路](https://ttkk-tk.github.io/BasinSketch/contrast/)**。在一个双出口盆地里，把东侧垭口从 16 米降到 8 米，只改一格就让盆底 25 格转向另一个出口。也可以导入两份配准好的地形，下载转移表和变化地图。[指标与复现命令](docs/CONTRAST.md)
+
 ## 在地图上试一遍
 
 1. 打开网页，默认选中西南洼地的第 28 列、第 56 行。地面是 **145.27 米**，水要越过 **218.78 米**的溢流高度才能排出。切到「洼深」，两者相差的 **73.51 米**会显示在右侧。
