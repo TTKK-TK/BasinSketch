@@ -1,0 +1,64 @@
+name: Terrain checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terrain:
+    name: C and Node / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.14.1
+      - name: Run C17 reference and conservation tests
+        shell: bash
+        run: |
+          mkdir -p build
+          executable=build/core-test
+          if [[ "$RUNNER_OS" == "Windows" ]]; then executable=build/core-test.exe; fi
+          zig cc -std=c17 -O3 -Wall -Wextra -Werror core/basin.c tests/core_test.c -o "$executable"
+          "$executable"
+      - name: Rebuild cached Wasm and demo grid
+        run: |
+          node tools/build-wasm.mjs
+          node tools/generate-demo.mjs
+          git diff --exit-code -- web/basin.wasm examples/demo.asc
+        shell: bash
+      - name: Test the Node CLI, parsers, editing and drainage layers
+        run: node --test
+
+  browser:
+    name: Chromium workbench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Test rendered map pixels
+        run: node --test tests/map.test.mjs
+      - name: Exercise the complete browser workbench
+        run: node tools/browser-smoke.mjs
