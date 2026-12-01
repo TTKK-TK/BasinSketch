@@ -10,6 +10,7 @@ import { cellCenter, flowCSV, integerASCII } from '../web/export.mjs';
 import { parseASCII, writeASCII } from '../web/grid.mjs';
 import { createKernel, downstream, NODATA, summarize } from '../web/kernel.mjs';
 import { extractNetwork, longitudinalProfile, networkCSVChunks, networkWKTChunks, profileCSVChunks } from '../web/network.mjs';
+import { inventoryDepressions, inventoryCSV, storageCurve, curveCSV, stageAt, metresToStageCm } from '../web/storage.mjs';
 
 const help = `Usage: node tools/basin.mjs <raster.asc|-> [--format FORMAT] [--cell col,row] [--stream-min CELLS]
 
@@ -19,13 +20,17 @@ const help = `Usage: node tools/basin.mjs <raster.asc|-> [--format FORMAT] [--ce
   path, profile                 Downstream CSV; requires --cell. Profile includes cumulative distance.
   network-wkt, network-csv      Stream reaches in source coordinates.
   network-json                  Stream-network counts and length.
+  depressions-csv               All D8 positive-fill components and spill diagnostics.
+  storage-csv                   Complete stage–storage curve; requires --depression ID.
+  stage-json                    One modeled stage; requires --depression ID --stage-m ELEVATION.
 
 Coordinates are zero-based; row 0 is north. --stream-min is a positive upstream-cell
 threshold for network formats (default 1). Use "-" to read an ASCII raster from stdin.
 All output goes to stdout. See docs/CLI.md for units and field definitions.
 `;
 const networkFormats = new Set(['network-wkt', 'network-csv', 'network-json']);
-const formats = new Set(['summary', 'json', 'filled', 'depth', 'accumulation', 'basins', 'path', 'profile', ...networkFormats]);
+const storageFormats = new Set(['depressions-csv', 'storage-csv', 'stage-json']);
+const formats = new Set(['summary', 'json', 'filled', 'depth', 'accumulation', 'basins', 'path', 'profile', ...networkFormats, ...storageFormats]);
 const maxInputBytes = 96 * 1024 * 1024;
 
 async function readInput(path) {
@@ -69,11 +74,18 @@ export async function* runChunks(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     format: { type: 'string', default: 'summary' }, cell: { type: 'string' },
     'stream-min': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    depression: { type: 'string' }, 'stage-m': { type: 'string' },
   } });
   if (values.help) { yield help; return; }
   if (positionals.length !== 1) throw Error(help.trim());
   const format = values.format;
   if (!formats.has(format)) throw Error('Unknown format ' + format + '. Run --help for supported formats.');
+  const selectsBowl = format === 'storage-csv' || format === 'stage-json';
+  if (selectsBowl && !/^[1-9]\d*$/u.test(values.depression ?? '')) throw Error('Use --depression with a positive inventory ID.');
+  if (!selectsBowl && values.depression !== undefined) throw Error('--depression is only used for storage-csv and stage-json.');
+  if (storageFormats.has(format) && values.cell !== undefined) throw Error('Use inventory IDs instead of --cell for storage.');
+  if (format === 'stage-json' && (!values['stage-m']?.trim() || !Number.isFinite(Number(values['stage-m'])))) throw Error('Use --stage-m with a finite water elevation in metres.');
+  if (format !== 'stage-json' && values['stage-m'] !== undefined) throw Error('--stage-m is only used with stage-json.');
   if (values['stream-min'] !== undefined && !networkFormats.has(format)) {
     throw Error('--stream-min is only available for the network-wkt, network-csv and network-json formats.');
   }
@@ -84,6 +96,17 @@ export async function* runChunks(argv) {
   const index = selectedCell(grid, values.cell);
   const analyze = await createKernel(await readFile(new URL('../web/basin.wasm', import.meta.url)));
   const a = analyze(grid);
+  if (storageFormats.has(format)) {
+    const book = inventoryDepressions(grid, a);
+    if (format === 'depressions-csv') yield* inventoryCSV(grid, book);
+    else {
+      const curve = storageCurve(grid, book, Number(values.depression));
+      if (format === 'storage-csv') yield* curveCSV(curve);
+      else yield JSON.stringify({depressionId:curve.id, ...stageAt(curve, metresToStageCm(Number(values['stage-m']))),
+        volumeUnit:'m * horizontal_grid_unit^2', areaUnit:'horizontal_grid_unit^2'}, null, 2) + '\n';
+    }
+    return;
+  }
   if (networkFormats.has(format)) {
     const net = extractNetwork(grid, a, minCells);
     if (format === 'network-wkt') { yield* networkWKTChunks(grid, net); yield '\n'; }
