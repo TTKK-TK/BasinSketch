@@ -69,6 +69,8 @@ function spatial(cols, rows, cellSize, xll, yll, xOrigin, yOrigin) {
   return { cols, rows, cellSize, xll, yll, xOrigin, yOrigin, xllCorner, yllCorner };
 }
 
+export { spatial as gridGeometry };
+
 export function parseASCII(text) {
   if (typeof text !== 'string' || text.length > 32 * 1024 * 1024) throw new RangeError('ASCII grid must be text of at most 32 Mi characters.');
   const tokens = text.matchAll(/\S+/gu);
